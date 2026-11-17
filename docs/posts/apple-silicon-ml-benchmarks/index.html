@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Atila Madai">
+<meta name="dcterms.date" content="2026-11-17">
+<meta name="description" content="A reproducible look at where Metal helps classical machine learning and XGBoost, from operation-level traces to training and prediction crossovers.">
+
+<title>When does Apple Silicon GPU acceleration pay off? – Atila Madai</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-15634bcf2e68342d4ad2dfa704d543f6.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-0a6b7249c26820e032cb0bd839ff02b1.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-15634bcf2e68342d4ad2dfa704d543f6.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-cc1a02ff0c0cc6969acdcdb6763918e3.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-e3f1bf311d3c4671b7943cdf7d84ad03.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-cc1a02ff0c0cc6969acdcdb6763918e3.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+
+
+<link rel="stylesheet" href="../../styles.scss">
+<link rel="stylesheet" href="article.css">
+<meta property="og:title" content="When does Apple Silicon GPU acceleration pay off? – Atila Madai">
+<meta property="og:description" content="A reproducible look at where Metal helps classical machine learning and XGBoost, from operation-level traces to training and prediction crossovers.">
+<meta property="og:image" content="https://atimad.github.io/posts/apple-silicon-ml-benchmarks/figures/training-scale-light.png">
+<meta property="og:site_name" content="Atila Madai">
+<meta property="og:image:height" content="549">
+<meta property="og:image:width" content="819">
+<meta name="twitter:title" content="When does Apple Silicon GPU acceleration pay off? – Atila Madai">
+<meta name="twitter:description" content="A reproducible look at where Metal helps classical machine learning and XGBoost, from operation-level traces to training and prediction crossovers.">
+<meta name="twitter:image" content="https://atimad.github.io/posts/apple-silicon-ml-benchmarks/figures/training-scale-light.png">
+<meta name="twitter:image-height" content="549">
+<meta name="twitter:image-width" content="819">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+
+<body class="nav-sidebar docked nav-fixed quarto-light"><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+      // Hack to workaround the fact that safari doesn't
+      // properly recolor the scrollbar when toggling (#1455)
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        window.scrollTo(0, 1);
+        setTimeout(() => {
+          window.scrollTo(0, 0);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const queryPrefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+    const darkModeDefault = queryPrefersDark.matches;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    queryPrefersDark.addEventListener("change", e => {
+      if(window.localStorage.getItem("quarto-color-scheme") !== null)
+        return;
+      const alternate = e.matches
+      toggleColorMode(alternate);
+      localAlternateSentinel = e.matches ? 'alternate' : 'default'; // this is used alongside local storage!
+      toggleGiscusIfUsed(alternate, darkModeDefault);
+    });
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../index.html" class="navbar-brand navbar-brand-logo">
+    <img src="../../images/logo.svg" alt="My Logo" class="navbar-logo light-content">
+    <img src="../../images/logo.svg" alt="My Logo" class="navbar-logo dark-content">
+    </a>
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">Atila Madai</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link active" href="../../index.html" aria-current="page">
+<span class="menu-text">Home</span></a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../about.html">
+<span class="menu-text">About</span></a>
+  </li>
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../posts/apple-silicon-ml-benchmarks/index.html">Posts</a></li><li class="breadcrumb-item"><a href="../../posts/apple-silicon-ml-benchmarks/index.html">When does Apple Silicon GPU acceleration pay off?</a></li></ol></nav>
+        <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="Search" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation docked overflow-auto">
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+        <div class="sidebar-tools-collapse">
+    <a href="../../index.html" title="Machine Learning and Data Science Blog" class="quarto-navigation-tool px-1" aria-label="Machine Learning and Data Science Blog"><i class="bi bi-home"></i></a>
+</div>
+    <div class="sidebar-menu-container">
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container">
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
+ <span class="menu-text">Posts</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a>
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">
+          <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="../../posts/apple-silicon-ml-benchmarks/index.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">When does Apple Silicon GPU acceleration pay off?</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="../../posts/governing-the-machine-that-writes-code/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Governing the Machine That Writes Code</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="../../posts/rethinking-ai-assisted-software-engineering/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Rethinking AI-Assisted Software Engineering</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="../../posts/RAG/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">RAGEval: Evaluating Retrieval-Augmented Generation with LLMs</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="../../posts/Syncthing Data Science Friendly/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Syncthing Setup: Remote Linux Desktop + WSL + Windows + macOS</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="../../posts/A_B Test/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">A/B Test Dashboard – Search UX Evaluation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="../../posts/Computer Vision/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">ML QA Computer Vision Assessment</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="../../posts/Dynamic Hotel Pricing Optimization/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Dynamic Pricing &amp; Demand Analysis Suite</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="../../posts/cycles-analysis/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Adventure Works Cycles: Cost &amp; Elasticity Analysis</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="../../posts/Credit Card Fraud Detection/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Credit Card Fraud Detection with Resampling and Tree-Based Models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container">
+  <a href="../../posts/covid19-analysis/index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">COVID-19 Data Analysis</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+
+  <ul class="collapse">
+  <li><a href="#what-i-wanted-the-benchmark-to-prove" id="toc-what-i-wanted-the-benchmark-to-prove" class="nav-link active" data-scroll-target="#what-i-wanted-the-benchmark-to-prove">What I wanted the benchmark to prove</a></li>
+  <li><a href="#what-mlx-learn-taught-me-about-routing" id="toc-what-mlx-learn-taught-me-about-routing" class="nav-link" data-scroll-target="#what-mlx-learn-taught-me-about-routing">What mlx-learn taught me about routing</a></li>
+  <li><a href="#xgboost-on-the-same-machine" id="toc-xgboost-on-the-same-machine" class="nav-link" data-scroll-target="#xgboost-on-the-same-machine">XGBoost on the same machine</a></li>
+  <li><a href="#training-scale-and-prediction-scale" id="toc-training-scale-and-prediction-scale" class="nav-link" data-scroll-target="#training-scale-and-prediction-scale">Training scale and prediction scale</a></li>
+  <li><a href="#what-happens-when-the-table-gets-wider" id="toc-what-happens-when-the-table-gets-wider" class="nav-link" data-scroll-target="#what-happens-when-the-table-gets-wider">What happens when the table gets wider?</a></li>
+  <li><a href="#how-id-use-these-results" id="toc-how-id-use-these-results" class="nav-link" data-scroll-target="#how-id-use-these-results">How I’d use these results</a></li>
+  <li><a href="#acknowledgments" id="toc-acknowledgments" class="nav-link" data-scroll-target="#acknowledgments">Acknowledgments</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../../posts/apple-silicon-ml-benchmarks/index.html">Posts</a></li><li class="breadcrumb-item"><a href="../../posts/apple-silicon-ml-benchmarks/index.html">When does Apple Silicon GPU acceleration pay off?</a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title">When does Apple Silicon GPU acceleration pay off?</h1>
+<p class="subtitle lead">Classical machine learning and XGBoost benchmarks on an M5 Pro</p>
+  <div class="quarto-categories">
+    <div class="quarto-category">Machine Learning</div>
+    <div class="quarto-category">Apple Silicon</div>
+    <div class="quarto-category">Benchmarking</div>
+  </div>
+  </div>
+
+<div>
+  <div class="description">
+    A reproducible look at where Metal helps classical machine learning and XGBoost, from operation-level traces to training and prediction crossovers.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Author</div>
+    <div class="quarto-title-meta-contents">
+             <p>Atila Madai </p>
+          </div>
+  </div>
+
+    <div>
+    <div class="quarto-title-meta-heading">Published</div>
+    <div class="quarto-title-meta-contents">
+      <p class="date">November 17, 2026</p>
+    </div>
+  </div>
+
+
+  </div>
+
+
+
+</header>
+
+
+<p>I wanted to know how much of my tabular machine-learning work could run faster on the GPU already in my MacBook. XGBoost made the difference between training and serving easy to measure. An analyst might score a whole table at once. An application might score one row while someone waits. Those two calls can go through the same model and still favor different hardware.</p>
+<p>On my M5 Pro, xgboost-metal trained both baseline models about twice as fast as four-thread CPU XGBoost. It also scored the full 25,000-row batch about three and a half times as fast. At one row, the CPU was much faster. The measurements in between are what I wanted from the project. They show where the answer changes and how wide the margin is.</p>
+<figure class="benchmark-figure figure"><div class="benchmark-grid">
+<picture class="chart-light"><source type="image/svg+xml" srcset="figures/training-scale-light.svg"><img src="figures/training-scale-light.png" alt="Training speedup across a logarithmic row-count axis. Regression crosses parity earlier than classification." width="819" height="549" loading="eager" decoding="async" class="figure-img"></picture>
+<picture class="chart-dark"><source type="image/svg+xml" srcset="figures/training-scale-dark.svg"><img src="figures/training-scale-dark.png" alt="Training speedup across a logarithmic row-count axis. Regression crosses parity earlier than classification." width="819" height="549" loading="eager" decoding="async" class="figure-img"></picture>
+<picture class="chart-light"><source type="image/svg+xml" srcset="figures/training-detail-light.svg"><img src="figures/training-detail-light.png" alt="Zoom near parity. First wins in both passes were at 208 rows for regression and 464 for classification." width="819" height="549" loading="eager" decoding="async" class="figure-img"></picture>
+<picture class="chart-dark"><source type="image/svg+xml" srcset="figures/training-detail-dark.svg"><img src="figures/training-detail-dark.png" alt="Zoom near parity. First wins in both passes were at 208 rows for regression and 464 for classification." width="819" height="549" loading="eager" decoding="async" class="figure-img"></picture></div><figcaption><span class="figure-title">Where Metal starts winning on training</span>Ratios above the dashed 1× line favor Metal. Points show the median across passes. Whiskers span the observed pass ratios. Each pass used three steady fits per engine. Inputs have 32 features. <a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/xgboost-training-sweep">Data and method</a>.</figcaption></figure>
+<section id="what-i-wanted-the-benchmark-to-prove" class="level2">
+<h2 class="anchored" data-anchor-id="what-i-wanted-the-benchmark-to-prove">What I wanted the benchmark to prove</h2>
+<p>I built mlx-m5-bench in two stages. The first compared scikit-learn with mlx-learn on logistic regression, nearest neighbors, SVC, and PCA. The second added CPU XGBoost and xgboost-metal as independent adapters. Keeping the stages separate gave me a chance to establish the timing boundaries and verification method before adding a new engine.</p>
+<p>I wanted each number to answer a specific question. How long did it take to ingest comparison-ready arrays? How long did the fitting call take? How long did a warmed prediction take on an already fitted model? For XGBoost I measured training-matrix ingestion separately from histogram training. Prediction starts with a NumPy array and ends with materialized output. The warmed prediction measurements use the same fitted booster within each measurement block.</p>
+<p>Both sides receive the same data for a given comparison. The XGBoost workers live in separate Python environments because both distributions export the same <code>xgboost</code> module. The benchmark records input hashes, environment versions, and operation-level timings. I alternated which engine ran first and inspected the paired passes near the crossover. The held-out checks compare log loss and ROC AUC for classification and RMSE for regression.</p>
+<p>The traces answer a different question from the stopwatch. I ran the Metal observer separately and recorded completed command buffers and direct compute dispatches. That gave me evidence of GPU work inside the operation being timed, while keeping instrumentation out of the latency runs. <a href="https://github.com/atimad/mlx-m5-bench/blob/v0.2.0/docs/results.md">Benchmark methodology and raw results</a></p>
+</section>
+<section id="what-mlx-learn-taught-me-about-routing" class="level2">
+<h2 class="anchored" data-anchor-id="what-mlx-learn-taught-me-about-routing">What mlx-learn taught me about routing</h2>
+<p>The classical estimators gave me a good reason to keep separate records for fitting and prediction. In the selected logistic regression replay, requesting MLX produced GPU work during fit, and prediction stayed on the host. KNN showed the reverse pattern in its selected replay. Fit submitted zero Metal command buffers, and the first prediction submitted one. An estimator-level backend label would have hidden both distinctions.</p>
+<p>Automatic routing made the picture more interesting. On the shapes shown below, KNN kept GPU work in its first query. The selected logistic regression, SVC, and PCA operations stayed on the host in auto mode even where a forced replay had submitted Metal work. These are observations about the specified shapes and operations. Other workloads can select different paths.</p>
+<figure class="benchmark-figure figure">
+<table class="execution-map caption-top table" aria-label="Metal command buffers per traced operation">
+<thead>
+<tr class="header">
+<th data-quarto-table-cell-role="th" scope="col">Selected replay</th>
+<th data-quarto-table-cell-role="th" scope="col">Fit</th>
+<th data-quarto-table-cell-role="th" scope="col">Predict / transform</th>
+<th data-quarto-table-cell-role="th" scope="col">Auto fit</th>
+<th data-quarto-table-cell-role="th" scope="col">Auto predict</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<th data-quarto-table-cell-role="th" scope="row">mlx-learn logistic regression<span class="small">100,000 × 256</span></th>
+<td class="gpu"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn logistic regression, Mixed · 18, trace evidence"><span>Mixed</span><span class="buffer-count">18</span></a></td>
+<td class="host"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn logistic regression, Host · 0, trace evidence"><span>Host</span><span class="buffer-count">0</span></a></td>
+<td class="host"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn logistic regression, Host · 0, trace evidence"><span>Host</span><span class="buffer-count">0</span></a></td>
+<td class="host"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn logistic regression, Host · 0, trace evidence"><span>Host</span><span class="buffer-count">0</span></a></td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th" scope="row">mlx-learn KNN<span class="small">8,000 × 128</span></th>
+<td class="host"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn KNN, Host · 0, trace evidence"><span>Host</span><span class="buffer-count">0</span></a></td>
+<td class="gpu"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn KNN, GPU · 1, trace evidence"><span>GPU</span><span class="buffer-count">1</span></a></td>
+<td class="host"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn KNN, Host · 0, trace evidence"><span>Host</span><span class="buffer-count">0</span></a></td>
+<td class="gpu"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn KNN, GPU · 1, trace evidence"><span>GPU</span><span class="buffer-count">1</span></a></td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th" scope="row">mlx-learn SVC<span class="small">4,000 × 256</span></th>
+<td class="gpu"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn SVC, Mixed · 4, trace evidence"><span>Mixed</span><span class="buffer-count">4</span></a></td>
+<td class="gpu"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn SVC, Mixed · 1, trace evidence"><span>Mixed</span><span class="buffer-count">1</span></a></td>
+<td class="host"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn SVC, Host · 0, trace evidence"><span>Host</span><span class="buffer-count">0</span></a></td>
+<td class="host"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn SVC, Host · 0, trace evidence"><span>Host</span><span class="buffer-count">0</span></a></td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th" scope="row">mlx-learn PCA<span class="small">12,000 × 256</span></th>
+<td class="gpu"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn PCA, Mixed · 3, trace evidence"><span>Mixed</span><span class="buffer-count">3</span></a></td>
+<td class="gpu"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn PCA, GPU · 2, trace evidence"><span>GPU</span><span class="buffer-count">2</span></a></td>
+<td class="host"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn PCA, Host · 0, trace evidence"><span>Host</span><span class="buffer-count">0</span></a></td>
+<td class="host"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/metal-auto" aria-label="mlx-learn PCA, Host · 0, trace evidence"><span>Host</span><span class="buffer-count">0</span></a></td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th" scope="row">xgboost-metal classifier<span class="small">75,000 × 32 training</span></th>
+<td class="gpu"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/xgboost-baseline" aria-label="xgboost-metal classifier, GPU · 206, trace evidence"><span>GPU</span><span class="buffer-count">206</span></a></td>
+<td class="gpu"><a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/xgboost-baseline" aria-label="xgboost-metal classifier, GPU · 2, trace evidence"><span>GPU</span><span class="buffer-count">2</span></a></td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<figcaption><span class="figure-title">Where the work ran</span>Numbers count completed Metal command buffers. GPU and mixed cells record GPU work. Host cells record zero Metal submissions in these replays. The first two operation columns use forced MLX or xgboost-metal. The auto columns apply to mlx-learn.</figcaption></figure>
+<p>Routing and speed also asked different questions. In the 2,000-row, 32-feature logistic regression case, forced fit emitted Metal work and took about 5.02 ms versus 1.16 ms for scikit-learn. At 100,000 rows and 256 features, forced fit took about 17.09 ms versus 42.45 ms. The larger workload could amortize costs that dominated the smaller one. That result is why I went into XGBoost looking for crossovers as well as headline speedups. <a href="https://github.com/atimad/mlx-m5-bench/blob/v0.2.0/docs/results.md">Classical benchmark results and routing traces</a></p>
+</section>
+<section id="xgboost-on-the-same-machine" class="level2">
+<h2 class="anchored" data-anchor-id="xgboost-on-the-same-machine">XGBoost on the same machine</h2>
+<p>For the second experiment I compared XGBoost 3.4.1 with xgboost-metal 0.1.1. The baseline used synthetic dense binary classification and regression. Both tasks used 75,000 training rows, 32 features, and 25,000 held-out prediction rows. I fixed 100 boosting rounds, depth six, and 256 histogram bins. CPU XGBoost used four threads.</p>
+<figure class="benchmark-figure figure"><div class="benchmark-grid">
+<picture class="chart-light"><source type="image/svg+xml" srcset="figures/baseline-train-light.svg"><img src="figures/baseline-train-light.png" alt="Classification training took 243.1 ms on CPU and 124.0 ms on Metal. Regression took 243.6 and 118.8 ms." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture>
+<picture class="chart-dark"><source type="image/svg+xml" srcset="figures/baseline-train-dark.svg"><img src="figures/baseline-train-dark.png" alt="Classification training took 243.1 ms on CPU and 124.0 ms on Metal. Regression took 243.6 and 118.8 ms." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture>
+<picture class="chart-light"><source type="image/svg+xml" srcset="figures/baseline-predict-light.svg"><img src="figures/baseline-predict-light.png" alt="Classification prediction took 3.38 ms on CPU and 0.96 ms on Metal. Regression took 3.29 and 0.97 ms." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture>
+<picture class="chart-dark"><source type="image/svg+xml" srcset="figures/baseline-predict-dark.svg"><img src="figures/baseline-predict-dark.png" alt="Classification prediction took 3.38 ms on CPU and 0.96 ms on Metal. Regression took 3.29 and 0.97 ms." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture></div><figcaption><span class="figure-title">The 32-feature baseline</span>Median latencies for 75,000 training rows and a 25,000-row prediction batch. Each engine contributed six steady fits and 20 warmed predictions per task. <a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/xgboost-baseline">Data and method</a>.</figcaption></figure>
+<p>The baseline put classification training at about 243 ms on CPU and 124 ms on Metal. Regression was 244 ms and 119 ms. Warmed prediction took 3.38 ms on CPU and 0.96 ms on Metal for classification, and 3.29 ms and 0.97 ms for regression. All 12 paired fits passed the held-out quality checks. The instrumented replays captured GPU work during both training and warmed prediction, and the CPU controls submitted zero Metal work. <a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/xgboost-baseline">Baseline evidence and reproduction commands</a></p>
+</section>
+<section id="training-scale-and-prediction-scale" class="level2">
+<h2 class="anchored" data-anchor-id="training-scale-and-prediction-scale">Training scale and prediction scale</h2>
+<p>The lead chart varies the training set and keeps the prediction batch at 25,000 rows. With classification, the CPU won every tested pass at 448 training rows. Metal won both at 464 rows, with median training time changing from 66.177 ms on CPU to 65.749 ms on Metal. For regression the corresponding bracket was 192 to 208 rows, with 80.135 ms on CPU and 78.682 ms on Metal at 208 rows. Both margins were small. Metal won every measured training pass at larger tested training sizes.</p>
+<p>Prediction with the full held-out batch favored Metal even at three training rows, the smallest size tested. A large prediction batch can keep the GPU busy even when the model was trained on very little data. That result made it worth varying prediction batch size on its own while fixing the training set at 75,000 rows. <a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/xgboost-training-sweep">Training-size sweep</a></p>
+<figure class="benchmark-figure figure"><div class="benchmark-grid">
+<picture class="chart-light"><source type="image/svg+xml" srcset="figures/query-scale-light.svg"><img src="figures/query-scale-light.png" alt="Prediction speedup from one to 25,000 rows. The dotted line at 512 rows marks a Metal kernel switch." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture>
+<picture class="chart-dark"><source type="image/svg+xml" srcset="figures/query-scale-dark.svg"><img src="figures/query-scale-dark.png" alt="Prediction speedup from one to 25,000 rows. The dotted line at 512 rows marks a Metal kernel switch." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture>
+<picture class="chart-light"><source type="image/svg+xml" srcset="figures/query-detail-light.svg"><img src="figures/query-detail-light.png" alt="Zoom near parity. Both workloads first won all passes at 3,360 rows. At some larger batches, pass ranges cross one." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture>
+<picture class="chart-dark"><source type="image/svg+xml" srcset="figures/query-detail-dark.svg"><img src="figures/query-detail-dark.png" alt="Zoom near parity. Both workloads first won all passes at 3,360 rows. At some larger batches, pass ranges cross one." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture></div><figcaption><span class="figure-title">Prediction needs a larger batch to pull ahead</span>The 39 batch sizes use prefixes of the same held-out array. Each pass includes 30 warmed predictions per engine and size. Whiskers show the range of observed pass ratios. <a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/xgboost-query-sweep">Data and method</a>.</figcaption></figure>
+<p>At a single prediction row, classification took 59 µs on CPU and 804 µs on Metal. The Metal traces already showed GPU work at that size. At 512 rows, they showed a switch from ordinary prediction to a kernel that caches tree nodes during traversal. Metal latency fell from roughly 737 µs at 511 classification rows to 507 µs at 512, while CPU latency at 512 was about 145 µs.</p>
+<p>For both tasks, <strong>3,360 rows</strong> was the first tested batch where Metal won every measured pass. Some larger batches split the passes. Classification stayed ahead across every larger tested size from <strong>3,648 rows</strong>, and regression did so from <strong>3,424 rows</strong>. Around 3,360, the median advantage was about 2%. I treat those sizes as landmarks for this experiment. A different tree ensemble, CPU thread setting, or way of preparing input could move them. <a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/xgboost-query-sweep">Prediction-batch timings and dispatch traces</a></p>
+</section>
+<section id="what-happens-when-the-table-gets-wider" class="level2">
+<h2 class="anchored" data-anchor-id="what-happens-when-the-table-gets-wider">What happens when the table gets wider?</h2>
+<p>I fixed the training and prediction row counts again and expanded the inputs from 32 to 512 features. The original 32 columns remained byte-for-byte identical. Wider inputs appended the same seeded noise columns to both engines. That let me test the cost of additional columns without deliberately introducing more predictive signal.</p>
+<figure class="benchmark-figure figure"><div class="benchmark-grid">
+<picture class="chart-light"><source type="image/svg+xml" srcset="figures/features-classification-train-light.svg"><img src="figures/features-classification-train-light.png" alt="Classification training scales from 246 to 3,883 milliseconds on CPU and 125 to 844 on Metal." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture>
+<picture class="chart-dark"><source type="image/svg+xml" srcset="figures/features-classification-train-dark.svg"><img src="figures/features-classification-train-dark.png" alt="Classification training scales from 246 to 3,883 milliseconds on CPU and 125 to 844 on Metal." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture>
+<picture class="chart-light"><source type="image/svg+xml" srcset="figures/features-classification-predict-light.svg"><img src="figures/features-classification-predict-light.png" alt="Classification prediction scales from 3.35 to 6.22 milliseconds on CPU and 0.99 to 2.87 on Metal." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture>
+<picture class="chart-dark"><source type="image/svg+xml" srcset="figures/features-classification-predict-dark.svg"><img src="figures/features-classification-predict-dark.png" alt="Classification prediction scales from 3.35 to 6.22 milliseconds on CPU and 0.99 to 2.87 on Metal." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture>
+<picture class="chart-light"><source type="image/svg+xml" srcset="figures/features-regression-train-light.svg"><img src="figures/features-regression-train-light.png" alt="Regression training scales from 240 to 4,233 milliseconds on CPU and 118 to 833 on Metal." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture>
+<picture class="chart-dark"><source type="image/svg+xml" srcset="figures/features-regression-train-dark.svg"><img src="figures/features-regression-train-dark.png" alt="Regression training scales from 240 to 4,233 milliseconds on CPU and 118 to 833 on Metal." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture>
+<picture class="chart-light"><source type="image/svg+xml" srcset="figures/features-regression-predict-light.svg"><img src="figures/features-regression-predict-light.png" alt="Regression prediction scales from 3.61 to 6.27 milliseconds on CPU and 0.94 to 2.91 on Metal." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture>
+<picture class="chart-dark"><source type="image/svg+xml" srcset="figures/features-regression-predict-dark.svg"><img src="figures/features-regression-predict-dark.png" alt="Regression prediction scales from 3.61 to 6.27 milliseconds on CPU and 0.94 to 2.91 on Metal." width="819" height="549" loading="lazy" decoding="async" class="figure-img"></picture></div><figcaption><span class="figure-title">Wider inputs shift the training and prediction gains</span>Training uses a logarithmic latency axis. Each width keeps the original 75,000 training and 25,000 prediction rows. Additional columns contain seeded noise. <a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/xgboost-feature-sweep">Data and method</a>.</figcaption></figure>
+<p>At 512 features, Metal trained classification <strong>4.60× faster</strong> and regression <strong>5.08× faster</strong>. Warmed prediction was <strong>2.17×</strong> and <strong>2.16×</strong> faster, respectively. The prediction advantage had narrowed from the 32-feature cases as both engines took longer on wider inputs. The observed prediction kernel stayed the same across these widths. Metal won every paired timing pass for both operations at all ten widths, and all 120 timed model pairs passed the held-out checks. <a href="https://github.com/atimad/mlx-m5-bench/tree/v0.2.0/docs/evidence/xgboost-feature-sweep">Feature-count sweep and Metal traces</a></p>
+</section>
+<section id="how-id-use-these-results" class="level2">
+<h2 class="anchored" data-anchor-id="how-id-use-these-results">How I’d use these results</h2>
+<p>For a batch scoring job on this machine, I would include Metal in the first benchmark. For interactive scoring at one row per call, I would start with the CPU. I would also measure training separately from inference. An experiment can show a substantial training gain while leaving a serving job on a different backend.</p>
+<p>The limits of the experiment matter for that decision. These are dense synthetic datasets on one M5 Pro and against a four-thread CPU baseline. The results cover pinned versions, a fixed boosting configuration, and observed timing passes. Real workloads can change the balance through tree shape, missing values, feature types, batch size, or how much time is spent getting data to the model. The sweep tells me which variables I would test first on my own data.</p>
+<p>The release includes the worker setup, raw measurements, quality checks, plotting data, and Metal traces. If you reproduce the comparison, record your chip, package versions, CPU threads, and actual prediction batch sizes alongside the speedup. Those details make differing results useful. <a href="https://github.com/atimad/mlx-m5-bench/releases/tag/v0.2.0">Get mlx-m5-bench v0.2.0</a></p>
+</section>
+<section id="acknowledgments" class="level2">
+<h2 class="anchored" data-anchor-id="acknowledgments">Acknowledgments</h2>
+<p>Thank you to Bojan Tunguz and the contributors behind TabulAI’s mlx-learn and xgboost-metal for bringing these workloads to Apple Silicon GPUs. Bojan published the xgboost-metal release tested here. The project credits INT21’s swarm with the initial prototype. Their work made this comparison possible. <a href="https://github.com/tunguz">Bojan Tunguz on GitHub</a> · <a href="https://github.com/tabulai/xgboost-metal#origin">xgboost-metal project and credits</a> · <a href="https://github.com/tabulai/xgboost-metal/releases/tag/v0.1.1">Tested xgboost-metal release</a> · <a href="https://github.com/tabulai/mlx-learn">mlx-learn project</a></p>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const a = window.document.createElement('a');
+      a.classList.add('top-right');
+      a.classList.add('quarto-color-scheme-toggle');
+      a.href = "";
+      a.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      a.appendChild(i);
+      window.document.body.appendChild(a);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button,
+          { trigger: "manual",
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/atimad\.github\.io");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config);
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined;
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              }
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            }
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>© 2025 Atila Madai</p>
+</div>
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+<p>Contact: <a href="mailto:madaister@gmail.com">Email</a> · <a href="https://www.linkedin.com/in/atilamadai">LinkedIn</a> · <a href="https://github.com/atimad">GitHub</a></p>
+</div>
+  </div>
+</footer>
+
+
+
+
+</body></html>

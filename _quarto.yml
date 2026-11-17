@@ -33,6 +33,7 @@ website:
     contents:
       - section: "Posts"
         contents:
+          - posts/apple-silicon-ml-benchmarks/index.qmd
           - posts/governing-the-machine-that-writes-code/index.qmd
           - posts/rethinking-ai-assisted-software-engineering/index.qmd
           - posts/RAG/index.qmd
