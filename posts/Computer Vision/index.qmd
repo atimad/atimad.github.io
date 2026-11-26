@@ -63,9 +63,8 @@ flowchart TD
 
 ## 🔬 Literature & Standards
 
-- Wang et al. (2022). *Airport Apron Monitoring Using Deep Learning on Synthetic Imagery*. [DOI:10.3390/s22082983](https://doi.org/10.3390/s22082983)
-- Chen et al. (2023). *Foreign Object Detection for Airport Runways Using YOLO*. [IEEE Access](https://ieeexplore.ieee.org/document/10067897)
-- Raza et al. (2021). *Visual QA for Surveillance in Critical Infrastructure*. [arXiv:2105.11100](https://arxiv.org/abs/2105.11100)
+- **COCO annotation format:** Lin et al. (2014), [*Microsoft COCO: Common Objects in Context*](https://arxiv.org/abs/1405.0312).
+- **Related airport computer vision research:** Noroozi and Shah (2023), [*Towards optimal foreign object debris detection in an airport environment*](https://doi.org/10.1016/j.eswa.2022.118829). The study addresses debris detection; it does not validate this synthetic QA workflow.
 
 ## ✅ Outcome
 
